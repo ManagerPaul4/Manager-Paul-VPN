@@ -8,12 +8,12 @@ Manager Paul VPN is an Android project with a dark-blue branded preview screen.
 | --- | --- |
 | Android app shell and branding | Included |
 | Automated debug APK build | Included in GitHub Actions |
-| Android VPN tunnel | Not implemented |
-| VPN gateway/server | Not configured |
+| WireGuard tunnel engine | Integrated; requires a valid authorised profile and reachable VPN server |
+| VPN gateway/server | Not supplied; user must obtain an authorised server/profile |
 | Airtel-sponsored access | Not enabled or authorized |
 | Google Play production release | Not ready |
 
-**Important:** Installing this preview does not connect to a VPN, provide free internet, bypass Airtel billing, or activate sponsored data. The app intentionally does not request VPN permission or pretend to connect while no real tunnel and authorized gateway exist.
+**Important:** Installing this preview does not connect to a VPN, provide free internet, bypass Airtel billing, or activate sponsored data. The app uses the WireGuard tunnel library and requests Android VPN permission when the user connects. A successful connection still requires a valid profile and a reachable, authorised VPN server.
 
 ## Build a test APK from an Android phone
 
