@@ -80,7 +80,11 @@ class MainActivity : Activity() {
                 intArrayOf(navy, Color.rgb(7, 31, 72), navy)
             )
         }
-        val scroll = ScrollView(this).apply { addView(page) }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(navy)
+            addView(page)
+        }
 
         page.addView(label("MANAGER PAUL", 13f, pale, true, Gravity.CENTER))
         page.addView(label("VPN", 29f, Color.WHITE, true, Gravity.CENTER).apply {
@@ -160,7 +164,7 @@ class MainActivity : Activity() {
 
         page.addView(space(18))
         page.addView(label(
-            "MANAGER PAUL VPN  •  VERSION 2.1\nUse an authorised VPN service and profile.",
+            "MANAGER PAUL VPN  •  VERSION 2.2\nUse an authorised VPN service and profile.",
             10f, muted, false, Gravity.CENTER
         ))
         setContentView(scroll)
