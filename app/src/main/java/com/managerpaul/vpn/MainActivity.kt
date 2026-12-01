@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -52,7 +51,7 @@ class MainActivity : Activity() {
 
         page.addView(space(22))
         val connect = TextView(this).apply {
-            text = "CONNECT"
+            text = getString(R.string.connect)
             textSize = 16f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
