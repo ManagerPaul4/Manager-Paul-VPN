@@ -134,6 +134,10 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform activity result API for broad Android compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 411) {
+            if (resultCode == RESULT_OK) importedConfig?.let { startTunnel(it) }
+            return
+        }
         if (requestCode != 410 || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         try {
