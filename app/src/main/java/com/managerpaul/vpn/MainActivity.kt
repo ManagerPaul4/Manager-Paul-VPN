@@ -8,13 +8,15 @@ import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.io.StringReader
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -25,16 +27,37 @@ class MainActivity : Activity() {
     private var backend: GoBackend? = null
     private var importedConfig: Config? = null
     private var connected = false
+    private var connectionStartedAt = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var statusTitle: TextView? = null
     private var statusSubtitle: TextView? = null
     private var serverTitle: TextView? = null
     private var serverSubtitle: TextView? = null
     private var connectButton: TextView? = null
+
+    private val durationTicker = object : Runnable {
+        override fun run() {
+            if (connected) {
+                refreshStatus()
+                mainHandler.postDelayed(this, 1000)
+            }
+        }
+    }
+
     private val vpnTunnel = object : Tunnel {
         override fun getName(): String = "ManagerPaul"
         override fun onStateChange(newState: Tunnel.State) {
             connected = newState == Tunnel.State.UP
-            runOnUiThread { refreshStatus() }
+            if (connected && connectionStartedAt == 0L) {
+                connectionStartedAt = SystemClock.elapsedRealtime()
+            } else if (!connected) {
+                connectionStartedAt = 0L
+            }
+            runOnUiThread {
+                mainHandler.removeCallbacks(durationTicker)
+                refreshStatus()
+                if (connected) mainHandler.post(durationTicker)
+            }
         }
     }
 
@@ -129,20 +152,34 @@ class MainActivity : Activity() {
         val infoCard = card()
         infoCard.addView(label("YOUR PRIVACY MATTERS", 12f, Color.WHITE, true, Gravity.START))
         infoCard.addView(label(
-            "A VPN connection can protect traffic between this phone and a trusted VPN server. " +
-                "This preview does not yet create an encrypted tunnel.",
+            "When connected, WireGuard routes traffic through the VPN server in your imported profile. " +
+                "Choose a VPN provider you trust and verify your public IP after connecting.",
             12f, pale, false, Gravity.START
         ).apply { setPadding(0, dp(9), 0, 0) })
         page.addView(infoCard)
 
         page.addView(space(18))
         page.addView(label(
-            "MANAGER PAUL VPN  •  PREVIEW BUILD\nAirtel-sponsored access is not enabled.",
+            "MANAGER PAUL VPN  •  VERSION 2.1\nUse an authorised VPN service and profile.",
             10f, muted, false, Gravity.CENTER
         ))
         setContentView(scroll)
+        restoreSavedProfile()
     }
 
+    private fun restoreSavedProfile() {
+        try {
+            val saved = ProfileVault.load(this) ?: return
+            importedConfig = Config.parse(BufferedReader(StringReader(saved)))
+            refreshStatus()
+        } catch (_: Exception) {
+            ProfileVault.delete(this)
+            AlertDialog.Builder(this)
+                .setTitle("Saved profile unavailable")
+                .setMessage("The saved profile could not be decrypted or read. Please import your WireGuard configuration again.")
+                .setPositiveButton("OK", null).show()
+        }
+    }
 
     @Deprecated("Uses the platform activity result API for broad Android compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -156,17 +193,17 @@ class MainActivity : Activity() {
         try {
             val profile = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 ?: throw IllegalArgumentException("Could not read the selected file.")
-            importedConfig = Config.parse(BufferedReader(StringReader(profile)))
+            val parsed = Config.parse(BufferedReader(StringReader(profile)))
+            ProfileVault.save(this, profile)
+            importedConfig = parsed
             refreshStatus()
             AlertDialog.Builder(this)
                 .setTitle("Configuration imported")
-                .setMessage("Your WireGuard profile was read successfully. It is stored only in this app's memory for this session.")
+                .setMessage("Your WireGuard profile was imported and saved encrypted on this phone.")
                 .setPositiveButton("OK", null).show()
         } catch (e: Exception) {
-            importedConfig = null
-            refreshStatus()
-            AlertDialog.Builder(this).setTitle("Invalid configuration")
-                .setMessage("This file could not be read as a valid WireGuard profile. Please select a .conf file exported for WireGuard.")
+            AlertDialog.Builder(this).setTitle("Import failed")
+                .setMessage("The selected profile could not be imported and securely saved. Please choose a valid WireGuard .conf file and try again.")
                 .setPositiveButton("OK", null).show()
         }
     }
@@ -214,13 +251,27 @@ class MainActivity : Activity() {
         val hasProfile = importedConfig != null
         statusTitle?.text = if (connected) "CONNECTED" else "NOT CONNECTED"
         statusSubtitle?.text = when {
-            connected -> "WireGuard tunnel is active"
-            hasProfile -> "Configuration imported — ready to connect"
+            connected -> "Connected for ${formatDuration()}"
+            hasProfile -> "Configuration saved securely — ready to connect"
             else -> "Import a WireGuard profile to begin"
         }
         serverTitle?.text = if (hasProfile) "WireGuard server selected" else "No server selected"
-        serverSubtitle?.text = if (hasProfile) "Authorised profile loaded in this session" else "Import an authorised WireGuard .conf file."
+        serverSubtitle?.text = if (hasProfile) "Encrypted profile stored on this device" else "Import an authorised WireGuard .conf file."
         connectButton?.text = if (connected) "DISCONNECT" else "CONNECT"
+    }
+
+    private fun formatDuration(): String {
+        val seconds = ((SystemClock.elapsedRealtime() - connectionStartedAt).coerceAtLeast(0L) / 1000L)
+        val hours = seconds / 3600
+        val minutes = (seconds % 3600) / 60
+        val remainingSeconds = seconds % 60
+        return if (hours > 0) String.format("%d:%02d:%02d", hours, minutes, remainingSeconds)
+        else String.format("%02d:%02d", minutes, remainingSeconds)
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(durationTicker)
+        super.onDestroy()
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
@@ -255,17 +306,4 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun showSetupNotice() {
-        AlertDialog.Builder(this)
-            .setTitle("VPN profile required")
-            .setMessage(
-                "The app interface is ready, but a real VPN connection cannot start until an authorised " +
-                    "VPN server and valid connection profile are configured. This preview does not provide " +
-                    "free internet or bypass Airtel billing. Airtel-sponsored access requires Airtel's " +
-                    "approval and network configuration."
-            )
-            .setPositiveButton("OK", null)
-            .show()
-    }
 }
