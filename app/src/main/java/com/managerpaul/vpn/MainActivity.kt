@@ -25,9 +25,17 @@ class MainActivity : Activity() {
     private var backend: GoBackend? = null
     private var importedConfig: Config? = null
     private var connected = false
+    private var statusTitle: TextView? = null
+    private var statusSubtitle: TextView? = null
+    private var serverTitle: TextView? = null
+    private var serverSubtitle: TextView? = null
+    private var connectButton: TextView? = null
     private val vpnTunnel = object : Tunnel {
         override fun getName(): String = "ManagerPaul"
-        override fun onStateChange(newState: Tunnel.State) { connected = newState == Tunnel.State.UP }
+        override fun onStateChange(newState: Tunnel.State) {
+            connected = newState == Tunnel.State.UP
+            runOnUiThread { refreshStatus() }
+        }
     }
 
     private val navy = Color.rgb(5, 18, 43)
@@ -60,14 +68,17 @@ class MainActivity : Activity() {
 
         val statusCard = card()
         statusCard.addView(label("CONNECTION STATUS", 11f, muted, true, Gravity.CENTER))
-        statusCard.addView(label("NOT CONNECTED", 20f, Color.WHITE, true, Gravity.CENTER).apply {
+        statusTitle = label("NOT CONNECTED", 20f, Color.WHITE, true, Gravity.CENTER).apply {
             setPadding(0, dp(12), 0, dp(5))
-        })
-        statusCard.addView(label("VPN server not configured", 12f, pale, false, Gravity.CENTER))
+        }
+        statusSubtitle = label("Import a WireGuard profile to begin", 12f, pale, false, Gravity.CENTER)
+        statusCard.addView(statusTitle)
+        statusCard.addView(statusSubtitle)
         page.addView(statusCard)
 
         page.addView(space(22))
         val connect = TextView(this).apply {
+            connectButton = this
             text = getString(R.string.connect)
             textSize = 16f
             setTextColor(Color.WHITE)
@@ -106,10 +117,12 @@ class MainActivity : Activity() {
 
         val serverCard = card()
         serverCard.addView(label("SERVER LOCATION", 11f, muted, true, Gravity.START))
-        serverCard.addView(label("No server selected", 16f, Color.WHITE, true, Gravity.START).apply {
+        serverTitle = label("No server selected", 16f, Color.WHITE, true, Gravity.START).apply {
             setPadding(0, dp(10), 0, dp(3))
-        })
-        serverCard.addView(label("Add an authorised VPN server to continue.", 12f, pale, false, Gravity.START))
+        }
+        serverSubtitle = label("Import an authorised WireGuard .conf file.", 12f, pale, false, Gravity.START)
+        serverCard.addView(serverTitle)
+        serverCard.addView(serverSubtitle)
         page.addView(serverCard)
 
         page.addView(space(18))
@@ -144,12 +157,14 @@ class MainActivity : Activity() {
             val profile = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 ?: throw IllegalArgumentException("Could not read the selected file.")
             importedConfig = Config.parse(BufferedReader(StringReader(profile)))
+            refreshStatus()
             AlertDialog.Builder(this)
                 .setTitle("Configuration imported")
                 .setMessage("Your WireGuard profile was read successfully. It is stored only in this app's memory for this session.")
                 .setPositiveButton("OK", null).show()
         } catch (e: Exception) {
             importedConfig = null
+            refreshStatus()
             AlertDialog.Builder(this).setTitle("Invalid configuration")
                 .setMessage("This file could not be read as a valid WireGuard profile. Please select a .conf file exported for WireGuard.")
                 .setPositiveButton("OK", null).show()
@@ -176,11 +191,13 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val activeBackend = backend ?: GoBackend(applicationContext).also { backend = it }
-                activeBackend.setState(vpnTunnel, if (connected) Tunnel.State.DOWN else Tunnel.State.UP, config)
+                val targetState = if (connected) Tunnel.State.DOWN else Tunnel.State.UP
+                activeBackend.setState(vpnTunnel, targetState, config)
                 runOnUiThread {
+                    refreshStatus()
                     AlertDialog.Builder(this)
-                        .setTitle(if (connected) "VPN disconnected" else "VPN connection requested")
-                        .setMessage(if (connected) "The WireGuard tunnel is disconnected." else "The WireGuard tunnel has been started. Check your connection status before relying on it.")
+                        .setTitle(if (targetState == Tunnel.State.UP) "VPN connected" else "VPN disconnected")
+                        .setMessage(if (targetState == Tunnel.State.UP) "WireGuard reports that the tunnel is up. Verify internet access before relying on it." else "The WireGuard tunnel is disconnected.")
                         .setPositiveButton("OK", null).show()
                 }
             } catch (e: Exception) {
@@ -191,6 +208,19 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun refreshStatus() {
+        val hasProfile = importedConfig != null
+        statusTitle?.text = if (connected) "CONNECTED" else "NOT CONNECTED"
+        statusSubtitle?.text = when {
+            connected -> "WireGuard tunnel is active"
+            hasProfile -> "Configuration imported — ready to connect"
+            else -> "Import a WireGuard profile to begin"
+        }
+        serverTitle?.text = if (hasProfile) "WireGuard server selected" else "No server selected"
+        serverSubtitle?.text = if (hasProfile) "Authorised profile loaded in this session" else "Import an authorised WireGuard .conf file."
+        connectButton?.text = if (connected) "DISCONNECT" else "CONNECT"
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
