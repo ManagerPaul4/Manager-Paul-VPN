@@ -1,6 +1,15 @@
 package com.managerpaul.vpn
 
 import android.app.Activity
+import android.content.Intent
+import android.net.VpnService
+import android.net.Uri
+import com.wireguard.android.backend.GoBackend
+import com.wireguard.android.backend.Tunnel
+import com.wireguard.config.Config
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.StringReader
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
@@ -13,6 +22,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
+    private var backend: GoBackend? = null
+    private var importedConfig: Config? = null
+    private var connected = false
+    private val vpnTunnel = object : Tunnel {
+        override fun getName(): String = "ManagerPaul"
+        override fun onStateChange(newState: Tunnel.State) { connected = newState == Tunnel.State.UP }
+    }
+
     private val navy = Color.rgb(5, 18, 43)
     private val panel = Color.rgb(13, 34, 69)
     private val blue = Color.rgb(35, 112, 238)
@@ -59,9 +76,30 @@ class MainActivity : Activity() {
             background = rounded(blue, 100)
             setPadding(dp(30), dp(19), dp(30), dp(19))
             elevation = dp(5).toFloat()
-            setOnClickListener { showSetupNotice() }
+            setOnClickListener { toggleVpn() }
         }
         page.addView(connect, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        val importConfig = TextView(this).apply {
+            text = "IMPORT WIREGUARD CONFIGURATION"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = rounded(panel, 100)
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            setOnClickListener {
+                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(picker, 410)
+            }
+        }
+        page.addView(space(12))
+        page.addView(importConfig, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         page.addView(space(25))
@@ -90,6 +128,65 @@ class MainActivity : Activity() {
             10f, muted, false, Gravity.CENTER
         ))
         setContentView(scroll)
+    }
+
+
+    @Deprecated("Uses the platform activity result API for broad Android compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 410 || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            val profile = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: throw IllegalArgumentException("Could not read the selected file.")
+            importedConfig = Config.parse(BufferedReader(StringReader(profile)))
+            AlertDialog.Builder(this)
+                .setTitle("Configuration imported")
+                .setMessage("Your WireGuard profile was read successfully. It is stored only in this app's memory for this session.")
+                .setPositiveButton("OK", null).show()
+        } catch (e: Exception) {
+            importedConfig = null
+            AlertDialog.Builder(this).setTitle("Invalid configuration")
+                .setMessage("This file could not be read as a valid WireGuard profile. Please select a .conf file exported for WireGuard.")
+                .setPositiveButton("OK", null).show()
+        }
+    }
+
+    private fun toggleVpn() {
+        val config = importedConfig
+        if (config == null) {
+            AlertDialog.Builder(this).setTitle("Import a profile first")
+                .setMessage("Import your authorised WireGuard .conf file before connecting.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val permissionIntent = VpnService.prepare(this)
+        if (permissionIntent != null) {
+            startActivityForResult(permissionIntent, 411)
+            return
+        }
+        startTunnel(config)
+    }
+
+    private fun startTunnel(config: Config) {
+        Thread {
+            try {
+                val activeBackend = backend ?: GoBackend(applicationContext).also { backend = it }
+                activeBackend.setState(vpnTunnel, if (connected) Tunnel.State.DOWN else Tunnel.State.UP, config)
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle(if (connected) "VPN disconnected" else "VPN connection requested")
+                        .setMessage(if (connected) "The WireGuard tunnel is disconnected." else "The WireGuard tunnel has been started. Check your connection status before relying on it.")
+                        .setPositiveButton("OK", null).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("VPN connection failed")
+                        .setMessage("The tunnel could not start. Check that your profile is valid and its server is reachable.")
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+        }.start()
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
@@ -127,7 +224,7 @@ class MainActivity : Activity() {
 
     private fun showSetupNotice() {
         AlertDialog.Builder(this)
-            .setTitle("VPN server required")
+            .setTitle("VPN profile required")
             .setMessage(
                 "The app interface is ready, but a real VPN connection cannot start until an authorised " +
                     "VPN server and valid connection profile are configured. This preview does not provide " +
