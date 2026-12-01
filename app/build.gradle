@@ -24,3 +24,8 @@ android {
         jvmTarget = '17'
     }
 }
+
+dependencies {
+    implementation 'com.wireguard.android:tunnel:1.0.20260102'
+
+}
