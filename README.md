@@ -1,25 +1,51 @@
-# Manager Paul VPN — Android starter
+# Manager Paul VPN — Android preview
 
-Dark-blue Android project with a one-tap entry screen and Android VPN permission flow.
+Manager Paul VPN is an Android project with a dark-blue branded preview screen.
 
-## Important: sponsored Airtel access
-This starter does **not** provide free Airtel data and does not bypass Airtel billing.
-Airtel-sponsored access requires an authorized Airtel arrangement/offer and a gateway or
-sponsored-access configuration supplied by Airtel or its approved partner.
+## Honest feature status
 
-## Current status
-- Android app shell and dark-blue UI: included
-- One-tap VPN permission request: included
-- Real encrypted tunnel: not yet implemented
-- Airtel sponsored gateway/configuration: not supplied
-- APK: build through the included GitHub Actions workflow
+| Feature | Status |
+| --- | --- |
+| Android app shell and branding | Included |
+| Automated debug APK build | Included in GitHub Actions |
+| Android VPN tunnel | Not implemented |
+| VPN gateway/server | Not configured |
+| Airtel-sponsored access | Not enabled or authorized |
+| Google Play production release | Not ready |
 
-## Build an APK from an Android phone using GitHub
-1. Open the repository and select the **Actions** tab.
-2. Open **Build Manager Paul VPN APK** and tap **Run workflow** (or push to `main`).
-3. When the workflow completes, open its run, scroll to **Artifacts**, and download `Manager-Paul-VPN-debug`.
-4. Extract the ZIP and install `app-debug.apk`. Android may ask you to allow installs from that browser/file manager.
+**Important:** Installing this preview does not connect to a VPN, provide free internet, bypass Airtel billing, or activate sponsored data. The app intentionally does not request VPN permission or pretend to connect while no real tunnel and authorized gateway exist.
 
-This debug APK is for testing, not public release. A production release needs signing and security review.
-A real tunnel requires a vetted VPN engine, an authorized gateway, certificate/key validation,
-foreground-service handling, a privacy policy, and testing.
+## Build a test APK from an Android phone
+
+1. Open the repository: https://github.com/ManagerPaul4/Manager-Paul-VPN
+2. Tap **Actions**.
+3. Open **Build Manager Paul VPN APK**.
+4. Tap **Run workflow** and confirm.
+5. Wait for the workflow to finish successfully.
+6. Open the completed run, find **Artifacts**, and download **Manager-Paul-VPN-debug**.
+7. Extract the ZIP and install the file named app-debug.apk. Android may ask you to allow installs from the app used to download the file.
+
+The workflow runs Android unit tests, Android lint, and a debug build. A debug APK is for testing only; it is not a Play Store release.
+
+## What is needed for a real VPN
+
+1. Choose and integrate a maintained, security-reviewed VPN tunnel engine/protocol.
+2. Obtain a lawful VPN gateway/server and configure authenticated credentials, certificates, and key rotation.
+3. Implement tunnel lifecycle, foreground-service notification, reconnect handling, DNS/routing, and fail-closed behavior.
+4. Complete security, privacy, and network-leak testing.
+5. Publish an accurate privacy policy and complete Google Play Data safety and VPN declarations.
+6. Build and sign a production Android App Bundle (AAB) using protected release keys.
+
+## Airtel-sponsored connectivity
+
+Sponsored access is not created by an app setting or a generic VPN configuration. It requires an Airtel-approved sponsored-data offer and the network/gateway configuration supplied by Airtel or its authorized partner. Do not use unofficial tricks to evade data charges or represent this preview as Airtel-approved.
+
+## Google Play account requirements
+
+Google Play says developers offering apps approved to use Android VpnService must use an Organization developer account. Google requires a valid organization identity and D-U-N-S number for that account type. Do not enter invented organization details. See:
+- https://support.google.com/googleplay/android-developer/answer/10840893
+- https://support.google.com/googleplay/android-developer/answer/12564964
+
+## Repository
+
+https://github.com/ManagerPaul4/Manager-Paul-VPN
